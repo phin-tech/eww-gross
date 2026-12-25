@@ -2,6 +2,8 @@
 
 **Reusable polyglot code-hygiene scanner & daily health aggregator (zero-dependency Go binary).**
 
+**[Live Sample Reports &rarr;](https://docs.phin.tech/eww-gross/)** · **[Companion: `hot-potato` &rarr;](https://docs.phin.tech/hot-potato/)**
+
 Companion to [hot-potato](https://github.com/phin-tech/hot-potato):
 - **`hot-potato`** finds *where* refactoring pays off (Complexity × Temporal Velocity × Coverage).
 - **`eww-gross`** catches code smells & hygiene issues across repos: **swallowed errors**, **copy-paste clones**, **debug leftovers**, plus auto-detected ecosystem linters (`ruff`, `ty`, `vulture`, `deptry`, `bandit`, `pip-audit`, `knip`, `go vet`, `govulncheck`, `cargo-machete`, and `hot-potato`).
