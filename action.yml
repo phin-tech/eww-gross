@@ -21,6 +21,14 @@ inputs:
     description: "Title for the pinned Code Hygiene issue"
     required: false
     default: "🤢 Code Hygiene Report"
+  html-file:
+    description: "Optional path to write self-contained HTML hygiene report"
+    required: false
+    default: "eww-gross-report.html"
+  json-file:
+    description: "Optional path to write JSON hygiene report"
+    required: false
+    default: "eww-gross-report.json"
   fail-on-findings:
     description: "Fail the workflow if findings are detected"
     required: false
@@ -49,6 +57,12 @@ runs:
       run: |
         set -euo pipefail
         ARGS=(--path "${{ inputs.path }}" --format md --output "${RUNNER_TEMP}/eww-gross.md")
+        if [ -n "${{ inputs.html-file }}" ]; then
+          ARGS+=(--html "${{ inputs.html-file }}")
+        fi
+        if [ -n "${{ inputs.json-file }}" ]; then
+          ARGS+=(--json "${{ inputs.json-file }}")
+        fi
         if [ "${{ inputs.builtin-only }}" = "true" ]; then
           ARGS+=(--builtin-only)
         fi

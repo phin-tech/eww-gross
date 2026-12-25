@@ -20,9 +20,9 @@ go install github.com/phin-tech/eww-gross/cmd/eww-gross@latest
 # Scan current repo (built-ins + any installed ecosystem linters)
 eww-gross scan
 
-# Run only zero-dep built-in scans as JSON or Markdown
+# Run only zero-dep built-in scans as JSON, Markdown, or self-contained HTML
 eww-gross --builtin-only --format json
-eww-gross --format md --output hygiene.md
+eww-gross --format md --output hygiene.md --html eww-gross-report.html --json eww-gross-report.json
 ```
 
 ## GitHub Action

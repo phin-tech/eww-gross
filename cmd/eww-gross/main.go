@@ -22,6 +22,8 @@ func main() {
 		cfgPath      string
 		format       string
 		outPath      string
+		htmlOutPath  string
+		jsonOutPath  string
 		builtinOnly  bool
 		includeTests bool
 		failOnFind   bool
@@ -31,8 +33,10 @@ func main() {
 	fs := flag.NewFlagSet("eww-gross", flag.ExitOnError)
 	fs.StringVar(&repoPath, "path", ".", "Repository path to scan")
 	fs.StringVar(&cfgPath, "config", "", "Explicit path to .eww-gross.json")
-	fs.StringVar(&format, "format", "table", "Output format: table | md | json")
+	fs.StringVar(&format, "format", "table", "Output format: table | md | json | html")
 	fs.StringVar(&outPath, "output", "", "Write output to file instead of stdout")
+	fs.StringVar(&htmlOutPath, "html", "", "Also write self-contained HTML report to this path")
+	fs.StringVar(&jsonOutPath, "json", "", "Also write JSON report to this path")
 	fs.BoolVar(&builtinOnly, "builtin-only", false, "Run only built-in zero-dependency scans")
 	fs.BoolVar(&includeTests, "include-tests", false, "Include test files in built-in scans")
 	fs.BoolVar(&failOnFind, "fail-on-findings", false, "Exit with code 1 if any findings are reported")
@@ -102,6 +106,25 @@ func main() {
 		Checks:        results,
 	}
 
+	if htmlOutPath != "" {
+		renderedHTML, err := report.RenderHTML(rep)
+		if err != nil {
+			fatal(err)
+		}
+		if err := os.WriteFile(htmlOutPath, []byte(renderedHTML), 0o644); err != nil {
+			fatal(err)
+		}
+	}
+	if jsonOutPath != "" {
+		raw, err := json.MarshalIndent(rep, "", "  ")
+		if err != nil {
+			fatal(err)
+		}
+		if err := os.WriteFile(jsonOutPath, append(raw, '\n'), 0o644); err != nil {
+			fatal(err)
+		}
+	}
+
 	var rendered string
 	switch strings.ToLower(format) {
 	case "json":
@@ -110,6 +133,12 @@ func main() {
 			fatal(err)
 		}
 		rendered = string(raw) + "\n"
+	case "html":
+		var err error
+		rendered, err = report.RenderHTML(rep)
+		if err != nil {
+			fatal(err)
+		}
 	case "md", "markdown":
 		rendered = report.RenderMarkdown(rep, maxPerCheck)
 	default:
