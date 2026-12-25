@@ -14,7 +14,7 @@ func TestSwallowedErrorsAcrossLanguages(t *testing.T) {
 		{
 			Rel: "ui.js",
 			Ext: ".js",
-			Raw: "function load() { try { go(); } catch (e) { /* empty */ } }\n",
+			Raw: "function load() { try { go(); } catch (e) {} try { opt(); } catch (e) { // intentional best-effort\n} }\n",
 		},
 		{
 			Rel: "svc.go",

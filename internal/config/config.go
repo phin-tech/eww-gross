@@ -29,6 +29,7 @@ func Default() Config {
 		Exclude: []string{
 			"vendor", "node_modules", "dist", "build", "target", "_build", "deps",
 			".git", ".venv", "venv", "__pycache__", "migrations", ".next", "priv/static",
+			"versioned_docs", "templates", "fixtures", "examples",
 		},
 		MinCloneLines: 10,
 	}

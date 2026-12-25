@@ -108,9 +108,11 @@ func hasIgnoreMarker(s string) bool {
 var (
 	rePyExcept       = regexp.MustCompile(`^(\s*)except(?:\s+[^:#]*)?:\s*(?:#.*)?$`)
 	rePyBareExcept   = regexp.MustCompile(`^(\s*)except\s*:\s*(?:#.*)?$`)
-	reJSEmptyCatch   = regexp.MustCompile(`\bcatch\s*(?:\([^)]*\))?\s*\{(?:\s*(?://[^\n]*|/\*[\s\S]*?\*/))*\s*\}`)
-	reGoEmptyErrIf   = regexp.MustCompile(`if\b[^\n{]*\berr\s*!=\s*nil\s*\{(?:\s*(?://[^\n]*|/\*[\s\S]*?\*/))*\s*\}`)
-	reRustEmptyErr   = regexp.MustCompile(`Err\s*\([^)]*\)\s*=>\s*(?:\(\)|\{(?:\s*(?://[^\n]*|/\*[\s\S]*?\*/))*\s*\})`)
+	// Only flag truly silent uncommented empty catch/err blocks; a comment inside `{ // ... }`
+	// documents an intentional best-effort swallow.
+	reJSEmptyCatch   = regexp.MustCompile(`\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}`)
+	reGoEmptyErrIf   = regexp.MustCompile(`if\b[^\n{]*\berr\s*!=\s*nil\s*\{\s*\}`)
+	reRustEmptyErr   = regexp.MustCompile(`Err\s*\([^)]*\)\s*=>\s*(?:\(\)|\{\s*\})`)
 	reElixirSwallow  = regexp.MustCompile(`(?m)^\s*rescue\s*\n\s*(?:_|_?[a-z_]*)\s*->\s*(?::ok|nil|:error|\{\s*\})\s*$`)
 	reElixirInline   = regexp.MustCompile(`rescue[ \t]+_[ \t]*->[ \t]*(?::ok|nil)\b`)
 )
@@ -410,7 +412,7 @@ var testSmellPatterns = []struct {
 	// Skipped or focused tests left in repo
 	{[]string{".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"}, regexp.MustCompile(`\b(?:it|test|describe)\.(?:skip|only)\s*\(|\b(?:xit|xtest|xdescribe|fit|fdescribe)\s*\(`), "skipped-or-focused-test", "disabled/focused test"},
 	{[]string{".py"}, regexp.MustCompile(`@(?:pytest\.mark|unittest)\.skip\b|\bpytest\.skip\s*\(`), "skipped-or-focused-test", "skipped Python test"},
-	{[]string{".go"}, regexp.MustCompile(`\bt\.Skip(?:f|Now)?\s*\(`), "skipped-or-focused-test", "skipped Go test"},
+	{[]string{".go"}, regexp.MustCompile(`\bt\.Skip(?:Now)?\s*\(\s*\)`), "skipped-or-focused-test", "unexplained Go t.Skip()"},
 	{[]string{".rs"}, regexp.MustCompile(`#\[\s*ignore(?:\s*=|\s*\])`), "skipped-or-focused-test", "ignored Rust test"},
 	{[]string{".ex", ".exs"}, regexp.MustCompile(`@(?:module)?tag\s+:skip\b`), "skipped-or-focused-test", "skipped Elixir test"},
 
