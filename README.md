@@ -10,6 +10,7 @@ Companion to [hot-potato](https://github.com/phin-tech/hot-potato):
 - **Swallowed Errors:** Python (`except: pass`, `except ...: ...`, bare `except:`), JS/TS (`catch {}`), Go (`if err != nil {}`), Rust (`Err(_) => {}`), and Elixir (`rescue _ -> :ok|nil`). Suppress intentional cleanup catches with `# noqa`, `// eww-ignore`, or `// swallowed-ok`.
 - **Copy-Paste Clones:** Cross-file normalized multi-line duplicate block detector (default `>= 10` lines).
 - **Debug Leftovers:** `breakpoint()`, `pdb.set_trace()`, `debugger`, `dbg!()`, `IO.inspect()`.
+- **Static Test Smells:** disabled/focused tests (`it.skip`, `it.only`, `@pytest.mark.skip`, `t.Skip`, `#[ignore]`, `@tag :skip`), hardcoded sleeps in tests (`time.sleep`, `setTimeout`, `Process.sleep`), and trivial always-true assertions (`assert True`, `expect(true).toBe(true)`). Suppress intentional uses with `// eww-ignore` or `# noqa`.
 
 ## Quickstart
 

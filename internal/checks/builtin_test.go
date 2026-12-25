@@ -64,6 +64,33 @@ func TestCloneScanDetectsDuplicates(t *testing.T) {
 	}
 }
 
+func TestStaticTestSmellsAcrossLanguages(t *testing.T) {
+	files := []SourceFile{
+		{
+			Rel: "a.test.ts",
+			Ext: ".ts",
+			Raw: "it." + "skip('broken', () => {\n  set" + "Timeout(() => {}, 500)\n  expect(" + "true).toBe(true)\n})\n",
+		},
+		{
+			Rel: "test_b.py",
+			Ext: ".py",
+			Raw: "@pytest.mark." + "skip\ndef test_x():\n    time." + "sleep(1)\n    assert " + "True\n",
+		},
+		{
+			Rel: "c_test.exs",
+			Ext: ".exs",
+			Raw: "@tag " + ":skip\ntest \"ok\" do\n  Process." + "sleep(50)\n  assert " + "true\nend\n",
+		},
+	}
+	for i := range files {
+		files[i].Lines = splitLines(files[i].Raw)
+	}
+	res := RunTestSmells(files)
+	if res.Count != 9 {
+		t.Fatalf("expected 9 static test smells across 3 languages, got %d: %+v", res.Count, res.Findings)
+	}
+}
+
 func splitLines(s string) []string {
 	var out []string
 	start := 0

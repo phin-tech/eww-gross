@@ -63,7 +63,7 @@ func main() {
 		cfg.IncludeTests = true
 	}
 
-	files, err := checks.DiscoverSourceFiles(absRoot, cfg)
+	files, testFiles, err := checks.DiscoverAllFiles(absRoot, cfg)
 	if err != nil {
 		fatal(err)
 	}
@@ -81,6 +81,9 @@ func main() {
 	}
 	if !cfg.IsDisabled("clones") {
 		results = append(results, checks.RunCloneScan(files, cfg.MinCloneLines))
+	}
+	if !cfg.IsDisabled("test-smells") {
+		results = append(results, checks.RunTestSmells(testFiles))
 	}
 	results = append(results, checks.RunExternalChecks(absRoot, ecosystems, cfg)...)
 

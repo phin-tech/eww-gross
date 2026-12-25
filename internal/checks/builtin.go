@@ -25,13 +25,17 @@ var generatedMarkers = []string{
 }
 
 func DiscoverSourceFiles(root string, cfg config.Config) ([]SourceFile, error) {
-	var files []SourceFile
-	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
+	prod, _, err := DiscoverAllFiles(root, cfg)
+	return prod, err
+}
+
+func DiscoverAllFiles(root string, cfg config.Config) (prod []SourceFile, tests []SourceFile, err error) {
+	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
 			return nil
 		}
-		rel, err := filepath.Rel(root, p)
-		if err != nil || rel == "." {
+		rel, relErr := filepath.Rel(root, p)
+		if relErr != nil || rel == "." {
 			return nil
 		}
 		rel = filepath.ToSlash(rel)
@@ -47,11 +51,9 @@ func DiscoverSourceFiles(root string, cfg config.Config) ([]SourceFile, error) {
 		if !config.IsSourceFile(rel) || strings.HasSuffix(rel, ".min.js") || strings.HasSuffix(rel, ".d.ts") || strings.HasSuffix(rel, ".pb.go") {
 			return nil
 		}
-		if !cfg.IncludeTests && config.IsTestFile(rel) {
-			return nil
-		}
-		data, err := os.ReadFile(p)
-		if err != nil || len(data) > 2*1024*1024 || bytes.IndexByte(data, 0) >= 0 {
+		isTest := config.IsTestFile(rel)
+		data, readErr := os.ReadFile(p)
+		if readErr != nil || len(data) > 2*1024*1024 || bytes.IndexByte(data, 0) >= 0 {
 			return nil
 		}
 		raw := string(data)
@@ -59,16 +61,25 @@ func DiscoverSourceFiles(root string, cfg config.Config) ([]SourceFile, error) {
 		if isGenerated(lines) {
 			return nil
 		}
-		files = append(files, SourceFile{
+		sf := SourceFile{
 			Rel:   rel,
 			Ext:   strings.ToLower(filepath.Ext(rel)),
 			Lines: lines,
 			Raw:   raw,
-		})
+		}
+		if isTest {
+			tests = append(tests, sf)
+			if cfg.IncludeTests {
+				prod = append(prod, sf)
+			}
+		} else {
+			prod = append(prod, sf)
+		}
 		return nil
 	})
-	sort.Slice(files, func(i, j int) bool { return files[i].Rel < files[j].Rel })
-	return files, err
+	sort.Slice(prod, func(i, j int) bool { return prod[i].Rel < prod[j].Rel })
+	sort.Slice(tests, func(i, j int) bool { return tests[i].Rel < tests[j].Rel })
+	return prod, tests, err
 }
 
 func isGenerated(lines []string) bool {
@@ -381,6 +392,75 @@ func RunCloneScan(files []SourceFile, minLines int) model.CheckResult {
 	return model.CheckResult{
 		ID:       "clones",
 		Name:     "Copy-Paste Clones (>=" + itoa(minLines) + " normalized lines)",
+		Category: "builtin",
+		Status:   status,
+		Count:    len(findings),
+		Findings: findings,
+	}
+}
+
+// --- 4. Static Test Smells (skipped/focused tests, sleep timing, tautology assertions) ---
+
+var testSmellPatterns = []struct {
+	exts []string
+	re   *regexp.Regexp
+	rule string
+	desc string
+}{
+	// Skipped or focused tests left in repo
+	{[]string{".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"}, regexp.MustCompile(`\b(?:it|test|describe)\.(?:skip|only)\s*\(|\b(?:xit|xtest|xdescribe|fit|fdescribe)\s*\(`), "skipped-or-focused-test", "disabled/focused test"},
+	{[]string{".py"}, regexp.MustCompile(`@(?:pytest\.mark|unittest)\.skip\b|\bpytest\.skip\s*\(`), "skipped-or-focused-test", "skipped Python test"},
+	{[]string{".go"}, regexp.MustCompile(`\bt\.Skip(?:f|Now)?\s*\(`), "skipped-or-focused-test", "skipped Go test"},
+	{[]string{".rs"}, regexp.MustCompile(`#\[\s*ignore(?:\s*=|\s*\])`), "skipped-or-focused-test", "ignored Rust test"},
+	{[]string{".ex", ".exs"}, regexp.MustCompile(`@(?:module)?tag\s+:skip\b`), "skipped-or-focused-test", "skipped Elixir test"},
+
+	// Hardcoded sleeps / timing hacks in tests
+	{[]string{".py"}, regexp.MustCompile(`\b(?:time|asyncio)\.sleep\s*\(`), "test-sleep", "hardcoded sleep in test (flaky timing)"},
+	{[]string{".go"}, regexp.MustCompile(`\btime\.Sleep\s*\(`), "test-sleep", "hardcoded sleep in test (flaky timing)"},
+	{[]string{".rs"}, regexp.MustCompile(`\b(?:std::thread|tokio::time)::sleep\s*\(`), "test-sleep", "hardcoded sleep in test (flaky timing)"},
+	{[]string{".ex", ".exs"}, regexp.MustCompile(`(?::timer|Process)\.sleep\s*\(`), "test-sleep", "hardcoded sleep in test (flaky timing)"},
+	{[]string{".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"}, regexp.MustCompile(`\bsetTimeout\s*\(`), "test-sleep", "hardcoded setTimeout in test (flaky timing)"},
+
+	// Tautology / weakened stub assertions
+	{[]string{".py"}, regexp.MustCompile(`^\s*assert\s+True\b|\bassertEqual\s*\(\s*True\s*,\s*True\s*\)`), "tautology-assertion", "trivial always-true assertion"},
+	{[]string{".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"}, regexp.MustCompile(`\bexpect\s*\(\s*true\s*\)\s*\.to(?:Be|Equal|StrictEqual)\s*\(\s*true\s*\)`), "tautology-assertion", "trivial always-true assertion"},
+	{[]string{".rs"}, regexp.MustCompile(`\bassert!\s*\(\s*true\s*\)|\bassert_eq!\s*\(\s*true\s*,\s*true\s*\)`), "tautology-assertion", "trivial always-true assertion"},
+	{[]string{".ex", ".exs"}, regexp.MustCompile(`^\s*assert\s+true\s*$`), "tautology-assertion", "trivial always-true assertion"},
+}
+
+func RunTestSmells(testFiles []SourceFile) model.CheckResult {
+	var findings []model.Finding
+	for _, f := range testFiles {
+		for _, sp := range testSmellPatterns {
+			if !containsExt(sp.exts, f.Ext) {
+				continue
+			}
+			for i, line := range f.Lines {
+				trimmed := strings.TrimSpace(line)
+				if strings.HasPrefix(trimmed, "#") && !strings.HasPrefix(trimmed, "#[") {
+					continue
+				}
+				if strings.HasPrefix(trimmed, "//") || hasIgnoreMarker(line) {
+					continue
+				}
+				if sp.re.MatchString(line) {
+					findings = append(findings, model.Finding{
+						File:    f.Rel,
+						Line:    i + 1,
+						Rule:    sp.rule,
+						Message: sp.desc + ": `" + compact(trimmed, 64) + "`",
+					})
+				}
+			}
+		}
+	}
+	status := "clean"
+	if len(findings) > 0 {
+		status = "findings"
+	}
+	return model.CheckResult{
+		ID:       "test-smells",
+		Name:     "Static Test Smells (skip / sleep / tautology assertions)",
 		Category: "builtin",
 		Status:   status,
 		Count:    len(findings),
