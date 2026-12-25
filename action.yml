@@ -1,0 +1,79 @@
+name: "eww-gross — Reusable Code Hygiene Check & Daily Issue"
+description: "Polyglot code hygiene scanner: swallowed errors, copy-paste clones, debug leftovers, and installed ecosystem linters."
+branding:
+  icon: "shield"
+  color: "yellow"
+
+inputs:
+  path:
+    description: "Repository path to scan"
+    required: false
+    default: "."
+  builtin-only:
+    description: "Run only zero-dependency built-in checks"
+    required: false
+    default: "false"
+  issue:
+    description: "Create/update a single pinned GitHub Issue via gh CLI"
+    required: false
+    default: "false"
+  issue-title:
+    description: "Title for the pinned Code Hygiene issue"
+    required: false
+    default: "🤢 Code Hygiene Report"
+  fail-on-findings:
+    description: "Fail the workflow if findings are detected"
+    required: false
+    default: "false"
+  token:
+    description: "GitHub token for issue updates"
+    required: false
+    default: "${{ github.token }}"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Build eww-gross
+      shell: bash
+      run: |
+        set -euo pipefail
+        BIN_DIR="${RUNNER_TEMP}/eww-gross-bin"
+        mkdir -p "${BIN_DIR}"
+        (cd "${{ github.action_path }}" && go build -o "${BIN_DIR}/eww-gross" ./cmd/eww-gross)
+        echo "${BIN_DIR}" >> "${GITHUB_PATH}"
+
+    - name: Run eww-gross
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+      run: |
+        set -euo pipefail
+        ARGS=(--path "${{ inputs.path }}" --format md --output "${RUNNER_TEMP}/eww-gross.md")
+        if [ "${{ inputs.builtin-only }}" = "true" ]; then
+          ARGS+=(--builtin-only)
+        fi
+        if [ "${{ inputs.fail-on-findings }}" = "true" ]; then
+          ARGS+=(--fail-on-findings)
+        fi
+
+        set +e
+        eww-gross "${ARGS[@]}"
+        EXIT_CODE=$?
+        set -e
+
+        cat "${RUNNER_TEMP}/eww-gross.md"
+        if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+          cat "${RUNNER_TEMP}/eww-gross.md" >> "${GITHUB_STEP_SUMMARY}"
+        fi
+
+        if [ "${{ inputs.issue }}" = "true" ]; then
+          EXISTING="$(gh issue list --state open --limit 100 --json number,body \
+            --jq '.[] | select(.body | contains("<!-- eww-gross-report -->")) | .number' | head -n1 || true)"
+          if [ -n "${EXISTING}" ]; then
+            gh issue edit "${EXISTING}" --title "${{ inputs.issue-title }}" --body-file "${RUNNER_TEMP}/eww-gross.md"
+          else
+            gh issue create --title "${{ inputs.issue-title }}" --body-file "${RUNNER_TEMP}/eww-gross.md"
+          fi
+        fi
+
+        exit "${EXIT_CODE}"
